@@ -26,6 +26,7 @@ python3 tests/qrc/validate_execution.py
 python3 tests/qrc/validate_execution_plan_lifecycle.py
 python3 tests/qrc/validate_execution_resolution.py
 python3 tests/qrc/validate_execution_scale.py
+python3 tests/qrc/validate_editor_runtime_budget.py
 python3 tests/qrc/validate_clock_discontinuities.py
 # Run shortly before local midnight; this intentionally waits for 00:00.
 python3 tests/qrc/validate_execution_midnight.py
@@ -44,6 +45,8 @@ The execution test also inspects runtime-plan diagnostics in `GlobalSchedulerSlo
 
 `validate_execution_scale.py` replaces the schedule temporarily with disabled assigned-Slot fixtures at 5 Definitions × 10 Events and the default-capacity maximum of 8 × 20. It measures QRC install elapsed time plus average/maximum poll, delayed-poll, and rebuild diagnostics. All Event Actions use a safe callback ID, every Slot remains disabled, and Master Enable must remain off. The test restores `ScheduleData` and `TestDateTime` byte-for-byte.
 
+`validate_editor_runtime_budget.py` doubles the physical-Core workload shape to 14 Scheduler Definitions, 28 Day Patterns, 160 Events, and 160 Event Actions, with all eight available Slots assigned and enabled while Master Enable remains off. It performs a genuine Add Day Pattern editor transaction, verifies one revision and one-pattern growth, waits for deferred aggregate publication, checks script health, and restores `ScheduleData` plus `TestDateTime` byte-for-byte.
+
 `validate_clock_discontinuities.py` uses the hidden emulator-only execution-clock offset to validate latest-Event late recovery, zero tolerance, stateful forward/backward reconciliation, persistent one-shot receipts, repeated-edge suppression, and runtime-reload suppression. It snapshots and restores `ScheduleData`, the receipt ledger, tolerance, clock offset, logging preferences, TestDateTime, and the complete Action Provider source. The offset is ignored on physical Cores and reset to zero whenever the runtime starts.
 
 `validate_overview.py` validates eight stable Slot rows, filtered and forced-duplicate assignment behavior, unassigned Slot behavior, stable Slot Enable/Pause controls, Slot Inspector mirroring, the Unassign helper, and both visual and forced deletion guards.
@@ -60,11 +63,14 @@ Offline backup-contract coverage is directly runnable with:
 
 ```bash
 python3 tests/unit/test_backup_runtime_contract.py
+python3 tests/unit/test_editor_runtime_budget_contract.py
 python3 tests/unit/test_one_shot_ledger_contract.py
 python3 tests/unit/test_restore_schedule_contract.py
 ```
 
 The backup contract test rejects duplicate implementations and checks that essential startup does not synchronously decode the catalogue, catalogue and filename-browser refreshes are deferred, successful configuration actions schedule file refreshes, readable export filenames omit UUIDs and sanitise unsafe characters, selection does not parse schedules, file refresh is filename-only, selected-file validation precedes catalogue persistence and confirmed-load arming, physical file import bypasses the clipboard and direct live installation, and clipboard import cannot change live `ScheduleData`.
+
+The editor runtime-budget contract prevents large `ScheduleData` and aggregate-status JSON strings from being expanded into thousands of ListBox choices, requires medium-large Event and Event Action workloads to use deferred status/UI publication, and caps each deferred resolution slice at two Schedulers.
 
 The one-shot ledger contract test reproduces the malformed physical-Core JSON fixture, checks legacy-key migration, and prevents control-character separators from returning to persisted receipt identities.
 

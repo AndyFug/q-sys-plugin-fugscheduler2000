@@ -2,6 +2,36 @@
 
 Use this checklist in Q-SYS Designer before relying on the external callback architecture.
 
+## Physical-Core investigation — editor execution budget
+
+Read-only QRC investigation against `172.16.11.15` (`Core 510i`, design `hpww26_v1.0-dev52-2026-11-18`) found:
+
+- The live plugin was healthy after an apparent runtime restart: `script.status = OK`, zero script errors, and Master Enable armed with six assigned Slots.
+- `DiagnosticLog` recorded Day Pattern commits from 12 to 13 and then 14 total patterns at 09:12:49 and 09:12:52. The next runtime startup was logged at 09:14:30, consistent with the reported execution-limit recovery, although the transient limit message was no longer available after restart.
+- Live `ScheduleData` was 65,884 bytes / 1,513 pretty-JSON lines at revision 580, with 7 Scheduler Definitions, 14 Day Patterns, 80 Events, and 80 Event Actions. Aggregate status was approximately 55 KB / 1,409 lines.
+- Every edit synchronously expanded both large JSON strings into ListBox `Choices`, in addition to validation, serialization, plan reconciliation, status construction, and broad UI refresh. The existing deferred threshold of 120 Events did not cover this 80-Event physical-Core workload.
+- The local fix stops mirroring `ScheduleData` and aggregate-status JSON into hidden ListBox viewers, defers broad publication at 64 Events or Event Actions, and resolves at most two Schedulers per deferred callback slice. No controls were manipulated and no plugin was deployed to the live Core during investigation.
+
+Offline regression coverage: `python3 tests/unit/test_editor_runtime_budget_contract.py`.
+
+Build `0.1.0.47` emulator validation against `fugscheduler2000_test`:
+
+- Deployed the changed-control plugin while simulation was stopped, restarted simulation, and confirmed fingerprint `a35c1a70c589a8726adc152f620dad7b`.
+- Confirmed `ScheduleDataViewer` and `GlobalSchedulerSlotStatusViewer` are absent while `ScheduleData`, `GlobalSchedulerSlotStatus`, and the visible `DiagnosticLogViewer` remain present.
+- Deployed the matching `src/runtime.lua` to `SchedulerRuntimeProvider`; plugin, runtime provider, and Action Provider reported `OK` with zero errors.
+- Existing execution-scale validation passed 25 assertions at 5 × 10 and 8 × 20 scales with byte-for-byte restoration and zero delayed polls.
+- The initial focused editor-budget validation passed 21 assertions using 7 Scheduler Definitions, 14 Day Patterns, 80 Events, 80 Event Actions, and six enabled assigned Slots with Master Enable off.
+- Doubling that fixture to 14 Definitions, 28 Day Patterns, and 160 Events/Actions reproduced `Max execution limits exceeded` during Add Day Pattern. Compact JSON alone did not remove the limit.
+- The transaction layer now retains complete model validation but slices validation, persisted copying, compact serialization, and final installation across generation-guarded callbacks for medium-large models. Concurrent operational revisions abort the pending edit instead of overwriting newer state.
+- The doubled focused validation then passed all 21 assertions: Add Day Pattern committed exactly one revision and one pattern in 0.988 seconds, all eight assigned plans published their complete Event/Action counts, and the plugin remained healthy before and after deferred publication.
+- `ScheduleData` and `TestDateTime` were restored byte-for-byte; Master Enable remained off and the Add Day Pattern control was left released.
+
+Repeatable focused acceptance command: `python3 tests/qrc/validate_editor_runtime_budget.py`.
+
+Final build `0.1.0.48` was deployed with fingerprint `49a00507c0c6cef4a1f4fd960e43fd9f`, and the exactly matching runtime was deployed to `SchedulerRuntimeProvider`. Both removed controls remained absent, scripts reported `OK` with zero errors, and the doubled 14-Definition/28-Day-Pattern/160-Event focused test passed all 21 assertions again in 0.962 seconds with byte-for-byte restoration.
+
+The complete emulator-safe regression run also passed after the runtime-budget changes. This included Week Patterns (42 assertions), Overrides (48), Override dates (54), Overview (29), Pause modes (17), Advance/Restore (22), Admin backups (22), cold start (10), execution (76), execution-plan lifecycle (24), execution resolution (21), execution scale (25), clock discontinuities (34), logging (18), plus the 21 focused editor-budget assertions and all four offline contract tests. The physical-Core-only corrupt-file test and the local-midnight test were intentionally excluded. The Advance test was hardened to refresh aggregate time before deriving genuine future edges, and Admin/cold-start assertions were updated to use the dedicated catalogue-status control and explicit saved-configuration selection.
+
 ## Boilerplate
 
 - [x] `FugScheduler2000.qplug` loads without design-time errors.

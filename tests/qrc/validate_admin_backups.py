@@ -117,7 +117,8 @@ def main() -> None:
         startup = controls("ConfigurationBackupStatus", "ConfigurationBackupCatalog",
                            "ConfigurationBackupCatalogStatus")
         check("ignored" in startup["ConfigurationBackupStatus"]["String"].lower() or
-              "/10" in startup["ConfigurationBackupStatus"]["String"],
+              "/10" in startup["ConfigurationBackupStatus"]["String"] or
+              "/10" in startup["ConfigurationBackupCatalogStatus"]["String"],
               "startup automatically loads catalogue metadata without validating stored schedules")
         check(startup["ConfigurationBackupCatalog"]["String"] == original_catalog,
               "automatic startup refresh does not rewrite the persistent catalogue")
@@ -149,9 +150,14 @@ def main() -> None:
         time.sleep(3.0)
         after_restart = controls("ConfigurationBackupStatus", "ConfigurationBackupCatalog",
                                  "ConfigurationBackupSummary")
+        restarted_catalogue = json.loads(after_restart["ConfigurationBackupCatalog"]["String"])
         check(after_restart["ConfigurationBackupCatalog"]["String"] == saved["ConfigurationBackupCatalog"]["String"] and
-              backup_name in after_restart["ConfigurationBackupSummary"]["String"],
+              any(entry["name"] == backup_name for entry in restarted_catalogue["configurations"]),
               "Saved Configurations automatically repopulate after runtime restart")
+        set_value(
+            "ConfigurationBackupSelect",
+            json.dumps({"Text": backup_name, "Id": item["id"]}, separators=(",", ":")),
+        )
 
         press("ExportConfigurationBackup")
         exported_text = controls("ConfigurationBackupTransfer")["ConfigurationBackupTransfer"]["String"]
@@ -241,6 +247,10 @@ def main() -> None:
               "ten-backup catalogue limit rejects an eleventh entry without mutation")
 
         set_value("ConfigurationBackupCatalog", saved["ConfigurationBackupCatalog"]["String"], 0.9)
+        set_value(
+            "ConfigurationBackupSelect",
+            json.dumps({"Text": backup_name, "Id": item["id"]}, separators=(",", ":")),
+        )
         press("DeleteConfigurationBackup")
         press("ConfirmConfigurationBackupAction")
         deleted = json.loads(controls("ConfigurationBackupCatalog")["ConfigurationBackupCatalog"]["String"])

@@ -1,8 +1,8 @@
 -- Keep hot-deployed runtime code self-contained when it runs in SchedulerRuntimeProvider.
 -- Use bundled PluginInfo when available, with matching metadata for raw runtime hot deployment.
 local FugSchedulerPluginInfo = PluginInfo or {
-  BuildDate = "2026-11-17T09:31:31Z",
-  BuildTimestamp = 1794907891
+  BuildDate = "2026-11-18T09:46:58Z",
+  BuildTimestamp = 1794995218
 }
 
 FugSchedulerWeekdays = FugSchedulerWeekdays or {
@@ -125,6 +125,9 @@ FugSchedulerRuntime = {
   occurrenceSafetyHorizonDays = 400,
   rollingFutureDateCount = 2,
   deferredRefreshGeneration = 0,
+  deferredRefreshEventThreshold = 64,
+  deferredRefreshActionThreshold = 64,
+  editTransactionPending = false,
   lastExecutionMessage = "Master Enable is off",
   uuidCounter = 0,
   uuidSeeded = false
@@ -163,9 +166,10 @@ end
 function FugSchedulerRuntime.setText(name, value)
   local text = tostring(value)
   if Controls[name] then Controls[name].String = text end
+  -- Only mirror bounded operator logs into ListBox choices. Large JSON controls are already
+  -- readable Text controls or integration pins; splitting them into thousands of choices can
+  -- exhaust the Q-SYS Lua execution budget during an editor transaction.
   local viewers = {
-    ScheduleData = "ScheduleDataViewer",
-    GlobalSchedulerSlotStatus = "GlobalSchedulerSlotStatusViewer",
     DiagnosticLog = "DiagnosticLogViewer"
   }
   if viewers[name] then FugSchedulerRuntime.refreshLineViewer(viewers[name], text) end
@@ -436,6 +440,13 @@ function FugSchedulerRuntime.encodeJson(value)
   local prettyOk, prettyValue = pcall(FugSchedulerRuntime.json.encode, value, {pretty = true})
   if prettyOk and prettyValue then return prettyValue end
 
+  local compactOk, compactValue = pcall(FugSchedulerRuntime.json.encode, value)
+  if compactOk and compactValue then return compactValue end
+  return ""
+end
+
+-- Encode persisted machine-readable controls without pretty-print expansion.
+function FugSchedulerRuntime.encodeCompactJson(value)
   local compactOk, compactValue = pcall(FugSchedulerRuntime.json.encode, value)
   if compactOk and compactValue then return compactValue end
   return ""
@@ -2042,7 +2053,7 @@ function FugSchedulerRuntime.deferInstalledScheduleRefresh(summary)
     local state = {index = 1, statuses = {}, resultsById = {}, hasResolutionError = false}
     local function step()
       if generation ~= FugSchedulerRuntime.deferredRefreshGeneration or schedule ~= FugSchedulerRuntime.activeSchedule then return end
-      local lastIndex = math.min(#assigned, state.index + 3)
+      local lastIndex = math.min(#assigned, state.index + 1)
       for index = state.index, lastIndex do
         local scheduler = assigned[index]
         local resolveOk, result = pcall(function()
@@ -2100,9 +2111,12 @@ function FugSchedulerRuntime.installValidatedSchedule(validated, warnings, selec
     FugSchedulerRuntime.logLine("Schedule warning: " .. warning)
   end
 
-  local eventCount = FugSchedulerRuntime.scheduleWorkload(validated)
-  -- Default-capacity 8-Scheduler/160-Event models exceed one safe UI refresh slice in Designer.
-  if #validated.schedulers >= 8 or eventCount >= 120 then
+  local eventCount, actionCount = FugSchedulerRuntime.scheduleWorkload(validated)
+  -- Physical Cores have a tighter per-callback execution budget than Designer. Defer broad
+  -- status/UI publication before medium-large schedules reach that budget during an edit.
+  if #validated.schedulers >= 8 or
+      eventCount >= FugSchedulerRuntime.deferredRefreshEventThreshold or
+      actionCount >= FugSchedulerRuntime.deferredRefreshActionThreshold then
     FugSchedulerRuntime.setText("ScheduleStatus", summary .. "; refreshing status asynchronously")
     FugSchedulerRuntime.deferInstalledScheduleRefresh(summary)
     FugSchedulerRuntime.refreshStatus()
@@ -2119,16 +2133,22 @@ function FugSchedulerRuntime.installValidatedSchedule(validated, warnings, selec
   end
 end
 
--- Apply one editor mutation to a clean candidate, then validate, serialize, persist, and install it.
+-- Apply one editor mutation atomically, slicing large full-model transactions across callbacks.
 function FugSchedulerRuntime.commitScheduleEdit(description, editFunction, selectedId, feedbackControl)
   feedbackControl = feedbackControl or "SchedulerDefinitionEditorStatus"
-  if not FugSchedulerRuntime.activeSchedule then
+  local activeSchedule = FugSchedulerRuntime.activeSchedule
+  if not activeSchedule then
     FugSchedulerRuntime.setText(feedbackControl, "Edit rejected: no valid Schedule is loaded")
+    return false
+  end
+  if FugSchedulerRuntime.editTransactionPending then
+    FugSchedulerRuntime.setText(feedbackControl, "Edit rejected: another configuration edit is still being applied")
     return false
   end
 
   -- Restore every editor before publishing a transaction failure message.
   local function reject(message)
+    FugSchedulerRuntime.editTransactionPending = false
     FugSchedulerRuntime.logLine(message, LogLevel.ERROR)
     FugSchedulerRuntime.refreshSchedulerEditor()
     FugSchedulerRuntime.refreshDayPatternEditor()
@@ -2138,39 +2158,93 @@ function FugSchedulerRuntime.commitScheduleEdit(description, editFunction, selec
     return false
   end
 
-  local candidate = FugSchedulerRuntime.copyPersisted(FugSchedulerRuntime.activeSchedule)
+  -- Publish a completely prepared transaction only if no intervening operational edit occurred.
+  local startingRevision = tonumber(activeSchedule.revision) or 0
+  local targetId = selectedId or FugSchedulerRuntime.selectedSchedulerId
+  local function persistAndInstall(validated, warnings, serialized)
+    if FugSchedulerRuntime.activeSchedule ~= activeSchedule or
+        (tonumber(activeSchedule.revision) or 0) ~= startingRevision then
+      return reject("Edit rejected: configuration changed while the edit was being applied; retry the edit")
+    end
+    FugSchedulerRuntime.writingScheduleData = true
+    local writeOk, writeError = pcall(function() Controls.ScheduleData.String = serialized end)
+    FugSchedulerRuntime.writingScheduleData = false
+    if not writeOk then return reject("Edit rejected: ScheduleData write failed: " .. tostring(writeError)) end
+
+    FugSchedulerRuntime.editTransactionPending = false
+    FugSchedulerRuntime.installValidatedSchedule(validated, warnings, targetId, "Committed")
+    local commitMessage = description .. " committed at revision " .. validated.revision
+    if feedbackControl == "DayPatternEditorStatus" then
+      FugSchedulerRuntime.refreshDayPatternEditor(commitMessage)
+    elseif feedbackControl == "WeekPatternEditorStatus" then
+      FugSchedulerRuntime.refreshWeekPatternEditor(commitMessage)
+    elseif feedbackControl == "OverrideEditorStatus" then
+      FugSchedulerRuntime.refreshOverrideEditor(commitMessage)
+    else
+      FugSchedulerRuntime.setText(feedbackControl, commitMessage)
+    end
+    return true
+  end
+
+  local candidate = FugSchedulerRuntime.copyPersisted(activeSchedule)
   local editOk, editResult, editError = pcall(editFunction, candidate)
   if not editOk then return reject("Edit rejected: " .. tostring(editResult)) end
   if editResult == false then return reject("Edit rejected: " .. tostring(editError or description)) end
-
   candidate.schemaVersion = 2
-  candidate.revision = (tonumber(candidate.revision) or 0) + 1
-  local validated, warnings, validationError = FugSchedulerRuntime.validateSchedule(candidate)
-  if not validated then return reject("Edit rejected: " .. tostring(validationError)) end
+  candidate.revision = startingRevision + 1
 
-  local persisted = FugSchedulerRuntime.copyPersisted(validated)
-  FugSchedulerRuntime.normalizeScheduleArrays(persisted)
-  local serialized = FugSchedulerRuntime.encodeJson(persisted)
-  if serialized == "" then return reject("Edit rejected: schema-v1 JSON serialization failed") end
+  local eventCount, actionCount = FugSchedulerRuntime.scheduleWorkload(activeSchedule)
+  local requiresSlicedTransaction = #activeSchedule.schedulers >= 8 or
+    eventCount >= FugSchedulerRuntime.deferredRefreshEventThreshold or
+    actionCount >= FugSchedulerRuntime.deferredRefreshActionThreshold
 
-  FugSchedulerRuntime.writingScheduleData = true
-  local writeOk, writeError = pcall(function() Controls.ScheduleData.String = serialized end)
-  FugSchedulerRuntime.writingScheduleData = false
-  if not writeOk then return reject("Edit rejected: ScheduleData write failed: " .. tostring(writeError)) end
-  FugSchedulerRuntime.refreshLineViewer("ScheduleDataViewer", serialized)
-
-  local targetId = selectedId or FugSchedulerRuntime.selectedSchedulerId
-  FugSchedulerRuntime.installValidatedSchedule(validated, warnings, targetId, "Committed")
-  local commitMessage = description .. " committed at revision " .. validated.revision
-  if feedbackControl == "DayPatternEditorStatus" then
-    FugSchedulerRuntime.refreshDayPatternEditor(commitMessage)
-  elseif feedbackControl == "WeekPatternEditorStatus" then
-    FugSchedulerRuntime.refreshWeekPatternEditor(commitMessage)
-  elseif feedbackControl == "OverrideEditorStatus" then
-    FugSchedulerRuntime.refreshOverrideEditor(commitMessage)
-  else
-    FugSchedulerRuntime.setText(feedbackControl, commitMessage)
+  if not requiresSlicedTransaction then
+    local validated, warnings, validationError = FugSchedulerRuntime.validateSchedule(candidate)
+    if not validated then return reject("Edit rejected: " .. tostring(validationError)) end
+    local persisted = FugSchedulerRuntime.copyPersisted(validated)
+    FugSchedulerRuntime.normalizeScheduleArrays(persisted)
+    local serialized = FugSchedulerRuntime.encodeCompactJson(persisted)
+    if serialized == "" then return reject("Edit rejected: ScheduleData JSON serialization failed") end
+    return persistAndInstall(validated, warnings, serialized)
   end
+
+  FugSchedulerRuntime.editTransactionPending = true
+  FugSchedulerRuntime.setText(feedbackControl, description .. " is being applied")
+  Timer.CallAfter(function()
+    if FugSchedulerRuntime.activeSchedule ~= activeSchedule or
+        (tonumber(activeSchedule.revision) or 0) ~= startingRevision then
+      reject("Edit rejected: configuration changed while the edit was being applied; retry the edit")
+      return
+    end
+    local validateOk, validated, warnings, validationError = pcall(FugSchedulerRuntime.validateSchedule, candidate)
+    if not validateOk then
+      reject("Edit rejected: " .. tostring(validated))
+      return
+    end
+    if not validated then
+      reject("Edit rejected: " .. tostring(validationError))
+      return
+    end
+
+    Timer.CallAfter(function()
+      local copyOk, persisted = pcall(FugSchedulerRuntime.copyPersisted, validated)
+      if not copyOk then
+        reject("Edit rejected: persisted configuration copy failed: " .. tostring(persisted))
+        return
+      end
+      Timer.CallAfter(function()
+        FugSchedulerRuntime.normalizeScheduleArrays(persisted)
+        local serialized = FugSchedulerRuntime.encodeCompactJson(persisted)
+        if serialized == "" then
+          reject("Edit rejected: ScheduleData JSON serialization failed")
+          return
+        end
+        Timer.CallAfter(function()
+          persistAndInstall(validated, warnings, serialized)
+        end, 0.02)
+      end, 0.02)
+    end, 0.02)
+  end, 0.02)
   return true
 end
 
@@ -3603,7 +3677,6 @@ function FugSchedulerRuntime.persistActiveScheduleSnapshot()
   FugSchedulerRuntime.writingScheduleData = true
   local writeOk = pcall(function() Controls.ScheduleData.String = serialized end)
   FugSchedulerRuntime.writingScheduleData = false
-  if writeOk then FugSchedulerRuntime.refreshLineViewer("ScheduleDataViewer", serialized) end
   return writeOk
 end
 
@@ -3660,7 +3733,6 @@ function FugSchedulerRuntime.updateSlotOperationalState(slotNumber, description,
     FugSchedulerRuntime.logLine(description .. " rejected: " .. tostring(writeError), LogLevel.ERROR)
     return false
   end
-  FugSchedulerRuntime.refreshLineViewer("ScheduleDataViewer", serialized)
   local plan = FugSchedulerRuntime.runtimePlans[scheduler.id]
   if plan then
     plan.scheduler = scheduler
@@ -5063,7 +5135,6 @@ end
 -- Decode, validate, and atomically install ScheduleData before resolving it.
 function FugSchedulerRuntime.reloadSchedule()
   local source = Controls.ScheduleData and Controls.ScheduleData.String or ""
-  FugSchedulerRuntime.refreshLineViewer("ScheduleDataViewer", source)
   if source == "" then
     FugSchedulerRuntime.setText("ScheduleStatus", "Waiting for ScheduleData")
     return false
@@ -5517,7 +5588,6 @@ function FugSchedulerRuntime.loadBackup(envelope)
     FugSchedulerRuntime.refreshBackupControls("Load failed: ScheduleData write failed: " .. tostring(writeError))
     return false
   end
-  FugSchedulerRuntime.refreshLineViewer("ScheduleDataViewer", serialized)
   local selectedId = FugSchedulerRuntime.selectedSchedulerId
   if not validated._schedulersById[selectedId] then selectedId = validated.schedulers[1].id end
   FugSchedulerRuntime.installValidatedSchedule(validated, warnings, selectedId, "Restored")
@@ -6844,8 +6914,6 @@ function FugSchedulerRuntime.initialize()
   for _, weekday in ipairs(FugSchedulerWeekdays) do
     if Controls[weekday.controlName] then Controls[weekday.controlName].Choices = {} end
   end
-  if Controls.ScheduleDataViewer then Controls.ScheduleDataViewer.Choices = {} end
-  if Controls.GlobalSchedulerSlotStatusViewer then Controls.GlobalSchedulerSlotStatusViewer.Choices = {} end
   if Controls.DiagnosticLogViewer then Controls.DiagnosticLogViewer.Choices = {} end
   if Controls.CurrentEventActionsViewer then Controls.CurrentEventActionsViewer.Choices = {} end
   if Controls.NextEventActionsViewer then Controls.NextEventActionsViewer.Choices = {} end
@@ -6875,7 +6943,6 @@ function FugSchedulerRuntime.initialize()
   if Controls.ScheduleData and (Controls.ScheduleData.String or "") == "" then
     FugSchedulerRuntime.writingScheduleData = true
     Controls.ScheduleData.String = FugSchedulerRuntime.encodeJson(FugSchedulerRuntime.sampleSchedule())
-    FugSchedulerRuntime.refreshLineViewer("ScheduleDataViewer", Controls.ScheduleData.String)
     FugSchedulerRuntime.writingScheduleData = false
   end
   if Controls.DateFormatPreference and (Controls.DateFormatPreference.String or "") == "" then

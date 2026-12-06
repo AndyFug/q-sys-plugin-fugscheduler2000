@@ -123,7 +123,8 @@ def main() -> None:
         time.sleep(6.0)
         started = controls(
             "script.status", "script.error.count", "ScheduleStatus", "ConfigurationBackupStatus",
-            "GlobalSchedulerSlotStatus", "AssignedSchedulerSlotCount", "ConfigurationBackupCatalog",
+            "ConfigurationBackupCatalogStatus", "GlobalSchedulerSlotStatus", "AssignedSchedulerSlotCount",
+            "ConfigurationBackupCatalog",
         )
         check(started["script.status"]["String"] == "OK" and started["script.error.count"]["Value"] == 0,
               "cold runtime reload finishes OK with zero script errors")
@@ -131,7 +132,8 @@ def main() -> None:
               "active ScheduleData validates and installs during phased startup")
         check(started["GlobalSchedulerSlotStatus"]["String"] not in {"", "{}"},
               "aggregate live Scheduler Slot status is published after cold startup")
-        check("10/10" in started["ConfigurationBackupStatus"]["String"],
+        check("10/10" in started["ConfigurationBackupStatus"]["String"] or
+              "10/10" in started["ConfigurationBackupCatalogStatus"]["String"],
               "deferred startup refresh repopulates all Saved Configuration metadata")
         check(started["ConfigurationBackupCatalog"]["String"] == large_catalog,
               "large opaque catalogue is preserved byte-for-byte without decoding or rewriting")

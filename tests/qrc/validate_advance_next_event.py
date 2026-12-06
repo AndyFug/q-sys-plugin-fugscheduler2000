@@ -74,7 +74,7 @@ def main() -> None:
         "InspectorAdvanceNextEvent", "InspectorRestoreSchedule", "InspectorAdvanceStatus",
         "SchedulerSlotAdvance 1", "SchedulerSlotRestoreSchedule 1",
         "CurrentEvent", "NextEvent", "ExecutionStatus", "DiagnosticLog", "GlobalSchedulerSlotStatus",
-        "ActionSource", "OneShotLateToleranceSeconds", "OneShotExecutionLedger",
+        "ResolveTestTime", "ActionSource", "OneShotLateToleranceSeconds", "OneShotExecutionLedger",
         "ExecutionTestClockOffsetSeconds", "script.status", "script.error.count",
     ]
     initial = controls(*required)
@@ -89,7 +89,9 @@ def main() -> None:
     original_tolerance = initial["OneShotLateToleranceSeconds"]["Value"]
     original_ledger = initial["OneShotExecutionLedger"]["String"]
 
-    global_status = json.loads(initial["GlobalSchedulerSlotStatus"]["String"])
+    # Refresh the cached aggregate timestamp before deriving genuine upcoming Event edges.
+    press("ResolveTestTime", 0.3)
+    global_status = json.loads(controls("GlobalSchedulerSlotStatus")["GlobalSchedulerSlotStatus"]["String"])
     now = datetime.strptime(global_status["resolvedFor"], "%Y-%m-%d %H:%M:%S")
     target = (now + timedelta(minutes=2)).replace(second=0, microsecond=0)
     current = target - timedelta(minutes=3)
