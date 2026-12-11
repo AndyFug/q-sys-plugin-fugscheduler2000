@@ -1,53 +1,30 @@
 # FugScheduler 2000 Build Workflow
 
-FugScheduler 2000 follows the shared workspace workflow in `../QSYS_PLUGIN_BUILD.md`.
-
-## Project-specific details
-
-- Editable source: `src/`
-- Generated/deployable artifact: `FugScheduler2000.qplug`
-- Repo-local compiler/deploy tool: `scripts/compile_plugin.py`
-
-## Compile
-
-From `q-sys-plugin-fugscheduler2000/`:
+FugScheduler pins the shared compiler and FugUi at `vendor/fug-plugin-framework/`. No parent workspace is required. Initialise the dependency after cloning if you didn't clone recursively:
 
 ```bash
-python3 scripts/compile_plugin.py
+git submodule update --init --recursive
 ```
 
-Or run the VS Code task:
-
-```text
-Compile FugScheduler2000.qplug (local include compiler)
-```
-
-## Numbered development build
-
-When intentionally producing a distinct build for deployment or shared testing, increment the fourth `BuildVersion` component and generate matching UTC timestamps automatically:
+Run from the plugin root with Python 3.11+:
 
 ```bash
-python3 scripts/compile_plugin.py --new-build
+python3 vendor/fug-plugin-framework/tools/compile_plugin.py build
 ```
 
-This updates `src/info.lua` and the self-contained metadata fallback in `src/runtime.lua`, then compiles. Ordinary compilation remains idempotent and does not change metadata.
+`fug-plugin.toml` selects `src/plugin.lua` and generates `FugScheduler2000.qplug`. The **Compile FugScheduler2000.qplug (Fug framework)** VS Code task runs the same command.
 
-## Deploy
-
-To produce a newly numbered build and deploy it while simulation is stopped:
+## Build numbers, versions and deployment
 
 ```bash
-python3 scripts/compile_plugin.py --new-build --deploy
+# Number a distinct build; only src/info.lua is stamped.
+python3 vendor/fug-plugin-framework/tools/compile_plugin.py build --new-build
+# Preview a future patch target without changing any files.
+python3 vendor/fug-plugin-framework/tools/compile_plugin.py version bump patch --dry-run
+# Deploy the current build without renumbering, when explicitly requested.
+python3 vendor/fug-plugin-framework/tools/compile_plugin.py build --deploy
 ```
 
-To redeploy the same numbered build without changing its metadata:
+Scheduler uses `PluginInfo` for its About-page date; when running raw `runtime.lua` through `SchedulerRuntimeProvider`, missing metadata displays `Unknown` rather than a duplicated timestamp. Confirm the date in Designer when validating injected runtime code.
 
-```bash
-python3 scripts/compile_plugin.py --deploy
-```
-
-The deploy command uses `QSYS_PLUGIN_DIR` when set, otherwise `/qsys-plugins` when available. An explicit directory may be supplied with `--deploy-dir`.
-
-## Limitations
-
-The local compiler only expands recursive `--[[ #include "file.lua" ]]` directives. Validate release builds with the official Q-SYS Plugin Compiler.
+See [the pinned framework build guide](vendor/fug-plugin-framework/BUILD.md) for explicit version setting, numbered deployment, directory overrides and official compiler validation.

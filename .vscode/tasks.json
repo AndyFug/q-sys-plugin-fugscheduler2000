@@ -2,16 +2,16 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Compile FugScheduler2000.qplug (local include compiler)",
+      "label": "Compile FugScheduler2000.qplug (Fug framework)",
       "type": "shell",
-      "command": "python3 scripts/compile_plugin.py",
+      "command": "python3 vendor/fug-plugin-framework/tools/compile_plugin.py build",
       "group": "build",
       "problemMatcher": []
     },
     {
       "label": "Compile and deploy FugScheduler2000.qplug to Q-SYS plugin dir",
       "type": "shell",
-      "command": "python3 scripts/compile_plugin.py --deploy",
+      "command": "python3 vendor/fug-plugin-framework/tools/compile_plugin.py build --deploy",
       "group": "build",
       "problemMatcher": []
     }

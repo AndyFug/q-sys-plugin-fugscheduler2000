@@ -32,9 +32,8 @@ Designer and QRC testing confirms that the plugin can evaluate this source, popu
 Initial boilerplate includes:
 
 - template/compiler-style source under `src/`
-- a vendored copy of the shared FugUi framework
+- a pinned Fug Plugin Framework submodule providing FugUi and the include compiler
 - project documentation and phased plan
-- a repo-local include compiler
 - a generated `FugScheduler2000.qplug`
 - an ordinary hidden `ActionSource` Text input control pin
 - a reserved hidden `code` input for supplying the complete runtime during live debugging
@@ -60,19 +59,14 @@ Initial boilerplate includes:
 
 ## Build
 
-From this directory:
+From this directory, with Python 3.11+:
 
 ```bash
-python3 scripts/compile_plugin.py
+git submodule update --init --recursive
+python3 vendor/fug-plugin-framework/tools/compile_plugin.py build
 ```
 
-Deploy only when the Q-SYS Designer plugin directory is mounted and deployment is requested:
-
-```bash
-python3 scripts/compile_plugin.py --deploy
-```
-
-See `BUILD.md` and `../QSYS_PLUGIN_BUILD.md` for details.
+See [BUILD.md](BUILD.md) for version and opt-in deployment commands.
 
 ## Testing
 

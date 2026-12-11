@@ -2,7 +2,7 @@
 
 FugScheduler 2000-specific instructions for AI coding agents.
 
-This project inherits the shared Q-SYS plugin workspace guidance from `../AGENTS.md`. Read that first for general SDK, build, deploy, source layout, and commenting conventions.
+Read `vendor/fug-plugin-framework/AGENTS.md` first for pinned SDK, build, deploy, source layout, and commenting conventions. If working inside the development environment, its root `AGENTS.md` also covers local tooling and Designer access.
 
 ## Read first
 
@@ -12,14 +12,12 @@ Before making non-trivial FugScheduler changes, read:
 - `PLAN.md` — proposed architecture, phases, open questions, and acceptance criteria.
 - `SCHEDULER_MODEL.md` — canonical nomenclature, hierarchy, date resolution, Event execution, and Override precedence.
 - `DRAFT_PUBLISH_MODEL.md` — deferred proposal for separating persistent edits from published/live configuration.
-- `BUILD.md` — artifact name and local build wrapper.
+- `BUILD.md` — artifact name, dependencies, and build commands.
 - `PHASE1_VALIDATION.md` — active Q-SYS Designer validation checklist.
 - `tests/README.md` — local test categories, QRC prerequisites, and restoration rules.
 - `references/fugSchedulerTextController.lua` — the working text-controller implementation that defines the initial behavioral baseline.
-- `../QSYS_PLUGIN_BUILD.md` — shared workspace build/deploy workflow.
-- `../.agents/skills/qsys-plugin-sdk/SKILL.md` — portable Q-SYS SDK workflow, official references, and Designer-validated supplemental notes.
-- `../docs/qsys/README.md` — shared workspace Q-SYS guidance and research notes.
-- `../shared/qsys-ui/UI_MIGRATION.md` — shared FugUi usage and vendoring rules.
+- `vendor/fug-plugin-framework/BUILD.md` and `UI_MIGRATION.md` — pinned build workflow and FugUi conventions.
+- The workspace `qsys-plugin-sdk` skill and `docs/qsys/README.md` are additional references when installed; neither is needed for an offline build.
 
 ## Source and build flow
 
@@ -28,13 +26,13 @@ Before making non-trivial FugScheduler changes, read:
 - Compile from this directory:
 
 ```bash
-python3 scripts/compile_plugin.py
+python3 vendor/fug-plugin-framework/tools/compile_plugin.py build
 ```
 
 - Deploy only when asked:
 
 ```bash
-python3 scripts/compile_plugin.py --deploy
+python3 vendor/fug-plugin-framework/tools/compile_plugin.py build --deploy
 ```
 
 ## Project-specific rules
@@ -45,8 +43,8 @@ python3 scripts/compile_plugin.py --deploy
 - Validate the official Q-SYS `code` control-pin behavior before implementing custom Lua string evaluation. Prefer the SDK-supported code-pin mechanism over `load`/`loadstring` unless testing proves a separate evaluator is necessary and supported.
 - Keep persistent schedule data separate from runtime-derived state. Control values should be the initial persistence mechanism unless Designer testing supports a better option.
 - Keep dynamic counts and generated control names centralized in `src/globals.lua`.
-- Keep generic UI behavior in vendored `src/fug_ui.lua`; scheduler-specific widgets belong in `src/ui.lua` and page composition in `src/layout.lua`.
-- The vendored FugUi file must remain self-contained; release builds must not include workspace-relative paths.
+- Keep generic UI behavior in the pinned FugUi dependency; scheduler-specific widgets belong in `src/ui.lua` and page composition in `src/layout.lua`.
+- Do not include files outside the plugin checkout; the framework is inlined from the pinned submodule.
 - Record Q-SYS Designer findings and any deviations from the plan in project documentation before relying on them.
 - Keep live execution on one retained, phase-staggered timer per Scheduler with a generation-checked compiled occurrence plan and authoritative Previous/Current/Next cursor. Ordinary polls must advance cached occurrences rather than parse, validate, sort, or rebuild broad timelines.
 

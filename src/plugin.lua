@@ -14,7 +14,7 @@
 --[[ #include "globals.lua" ]]
 
 -- Vendored shared FugUi framework.
---[[ #include "fug_ui.lua" ]]
+--[[ #include "../vendor/fug-plugin-framework/src/fug_ui.lua" ]]
 
 -- Merge project theme overrides with FugUi's common visual baseline.
 FugSchedulerTheme = FugUi.theme(FugSchedulerTheme)

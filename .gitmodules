@@ -1,0 +1,3 @@
+[submodule "vendor/fug-plugin-framework"]
+	path = vendor/fug-plugin-framework
+	url = https://github.com/AndyFug/q-sys-plugin-fug-framework.git

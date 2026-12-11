@@ -1,9 +1,5 @@
--- Keep hot-deployed runtime code self-contained when it runs in SchedulerRuntimeProvider.
--- Use bundled PluginInfo when available, with matching metadata for raw runtime hot deployment.
-local FugSchedulerPluginInfo = PluginInfo or {
-  BuildDate = "2026-11-18T09:46:58Z",
-  BuildTimestamp = 1794995218
-}
+-- Read the plugin's metadata in bundled and code-pin runtimes; a standalone script may not have it.
+local FugSchedulerPluginInfo = PluginInfo or {}
 
 FugSchedulerWeekdays = FugSchedulerWeekdays or {
   {key = "Mon", label = "Monday", controlName = "WeekPatternMon"},

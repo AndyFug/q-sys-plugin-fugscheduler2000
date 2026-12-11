@@ -1,0 +1,3 @@
+[build]
+input = "src/plugin.lua"
+output = "FugScheduler2000.qplug"

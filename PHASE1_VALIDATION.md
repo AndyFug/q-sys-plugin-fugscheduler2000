@@ -2,6 +2,14 @@
 
 Use this checklist in Q-SYS Designer before relying on the external callback architecture.
 
+## Framework migration — offline and Designer validation
+
+- Before removing the duplicated runtime metadata, the pinned framework compiler produced a byte-for-byte match to the old compiler and the tracked `.qplug` (SHA-256 `4319d5fde77a940f3cee9c1d0b60153a91caf8e8ff4873ff35c529eddbd61759`). The only subsequent artifact difference is replacing the hard-coded runtime date fallback with a guarded `PluginInfo` read.
+- `python3 vendor/fug-plugin-framework/tools/compile_plugin.py build` and all four Scheduler offline contract scripts passed; `src/info.lua` and `BuildVersion` were unchanged.
+- Deployed the rebuilt `.qplug` while emulation was stopped via `python3 vendor/fug-plugin-framework/tools/compile_plugin.py build --deploy-dir /qsys-plugins`. QRC confirmed the active `fugscheduler2000_test` Emulator and plugin fingerprint `ade7079e72f3f11ed00bc76495a11526`.
+- Temporarily deployed the new `runtime.lua` with a marker appended to `BuildDateDisplay` via QRC `deploy SchedulerRuntimeProvider`. The marker confirmed that the injected runtime ran, and the date remained `18 November 2026 09:46` without the stamped fallback, confirming access to the plugin's metadata in this design.
+- Restored and verified the original provider source and `ScheduleData` byte-for-byte. The About date returned to its unmarked value. Scheduler, Runtime Provider and Action Provider all reported `OK` with zero errors, and Master Enable stayed off. No scheduled actions were triggered.
+
 ## Physical-Core investigation — editor execution budget
 
 Read-only QRC investigation against `172.16.11.15` (`Core 510i`, design `hpww26_v1.0-dev52-2026-11-18`) found:
