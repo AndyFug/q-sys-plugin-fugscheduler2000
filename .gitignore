@@ -1,3 +1,7 @@
+# Keep portable Pi settings, not downloaded packages or local state.
+/.pi/*
+!/.pi/settings.json
+
 # Local/editor noise
 .DS_Store
 

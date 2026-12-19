@@ -17,7 +17,7 @@ Before making non-trivial FugScheduler changes, read:
 - `tests/README.md` — local test categories, QRC prerequisites, and restoration rules.
 - `references/fugSchedulerTextController.lua` — the working text-controller implementation that defines the initial behavioral baseline.
 - `vendor/fug-plugin-framework/BUILD.md` and `UI_MIGRATION.md` — pinned build workflow and FugUi conventions.
-- The workspace `qsys-plugin-sdk` skill and `docs/qsys/README.md` are additional references when installed; neither is needed for an offline build.
+- Pi loads `qsys-plugin-sdk` and `qsys-deploy` from the workspace GitHub repo via this project's `.pi/settings.json`. Review project trust, use the SDK skill for lifecycle work and the deploy skill for live Designer/QRC. Skills are independent of the framework pin and not needed for an offline build.
 
 ## Source and build flow
 

@@ -68,6 +68,8 @@ python3 vendor/fug-plugin-framework/tools/compile_plugin.py build
 
 See [BUILD.md](BUILD.md) for version and opt-in deployment commands.
 
+For Pi, start it from this checkout and review the trust prompt. Project settings load the Q-SYS skills from the [private development workspace repo](https://github.com/AndyFug/q-sys-plugin-development), which requires GitHub read access. No global install or sibling workspace is needed.
+
 ## Testing
 
 Repeatable tests live under `tests/`; `scripts/` is reserved for build and deployment tooling. The current live emulator acceptance tests are:

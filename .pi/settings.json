@@ -1,6 +1,11 @@
 {
   "$schema": "https://pi.dev/schemas/settings.schema.json",
-  "skills": [
-    "../../.agents/skills"
+  "packages": [
+    {
+      "source": "https://github.com/AndyFug/q-sys-plugin-development.git",
+      "extensions": [],
+      "prompts": [],
+      "themes": []
+    }
   ]
 }
